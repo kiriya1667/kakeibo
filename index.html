@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>わたしの家計簿</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+<style>
+  /* ===================================================
+     ① 色・フォントなどの「デザインの基本設定」をここでまとめて定義
+     この部分を変えるだけで、アプリ全体の雰囲気が変わります
+  =================================================== */
+  :root {
+    --paper: #F6F1E7;      /* 和紙のような背景色 */
+    --paper-line: #DCD2BE; /* 帳簿の罫線っぽい色 */
+    --ink: #2B2B28;        /* 墨のような濃い文字色 */
+    --ink-soft: #6B6459;   /* 薄い墨色（補足文字用） */
+    --hanko: #B23A2E;      /* 判子の朱色（支出・強調） */
+    --bamboo: #4C6B4F;     /* 竹の緑（収入） */
+    --card: #FFFDF8;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'Noto Sans JP', sans-serif;
+    padding: 32px 16px 80px;
+  }
+
+  .wrap {
+    max-width: 640px;
+    margin: 0 auto;
+  }
+
+  header {
+    text-align: center;
+    margin-bottom: 28px;
+  }
+
+  header h1 {
+    font-family: 'Noto Serif JP', serif;
+    font-weight: 700;
+    font-size: 28px;
+    letter-spacing: 0.08em;
+    margin: 0 0 4px;
+  }
+
+  header p {
+    color: var(--ink-soft);
+    font-size: 13px;
+    margin: 0;
+  }
+
+  /* ===================================================
+     ② 今月の収支を表示する「帳簿の集計欄」
+  =================================================== */
+  .balance {
+    background: var(--card);
+    border: 1px solid var(--paper-line);
+    border-radius: 4px;
+    padding: 20px 24px;
+    margin-bottom: 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .balance .label {
+    font-size: 13px;
+    color: var(--ink-soft);
+  }
+
+  .balance .amount {
+    font-family: 'Noto Serif JP', serif;
+    font-size: 30px;
+    font-weight: 700;
+    border-bottom: 2px solid var(--ink);
+    padding-bottom: 2px;
+  }
+
+  .balance .amount.minus { color: var(--hanko); }
+  .balance .amount.plus { color: var(--bamboo); }
+
+  .sub-balances {
+    display: flex;
+    gap: 16px;
+    font-size: 13px;
+    color: var(--ink-soft);
+  }
+
+  /* ===================================================
+     ③ 入力フォーム
+  =================================================== */
+  form {
+    background: var(--card);
+    border: 1px solid var(--paper-line);
+    border-radius: 4px;
+    padding: 20px;
+    margin-bottom: 24px;
+  }
+
+  .row {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+
+  .field { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+
+  label { font-size: 12px; color: var(--ink-soft); }
+
+  input, select {
+    font-family: inherit;
+    font-size: 14px;
+    padding: 9px 10px;
+    border: 1px solid var(--paper-line);
+    border-radius: 3px;
+    background: #FFFEFB;
+    color: var(--ink);
+  }
+
+  input:focus, select:focus {
+    outline: 2px solid var(--hanko);
+    outline-offset: 1px;
+  }
+
+  .type-toggle {
+    display: flex;
+    border: 1px solid var(--paper-line);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+
+  .type-toggle button {
+    flex: 1;
+    border: none;
+    background: #FFFEFB;
+    padding: 9px 0;
+    font-size: 13px;
+    font-family: inherit;
+    cursor: pointer;
+    color: var(--ink-soft);
+  }
+
+  .type-toggle button.active[data-type="expense"] {
+    background: var(--hanko);
+    color: #fff;
+  }
+  .type-toggle button.active[data-type="income"] {
+    background: var(--bamboo);
+    color: #fff;
+  }
+
+  .submit-btn {
+    width: 100%;
+    margin-top: 4px;
+    padding: 12px;
+    border: none;
+    border-radius: 999px;
+    background: var(--hanko);
+    color: #fff;
+    font-family: 'Noto Serif JP', serif;
+    font-weight: 700;
+    font-size: 15px;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+    transition: opacity 0.15s;
+  }
+  .submit-btn:hover { opacity: 0.88; }
+
+  /* ===================================================
+     ④ 月ごとの円グラフ
+  =================================================== */
+  .chart-card {
+    background: var(--card);
+    border: 1px solid var(--paper-line);
+    border-radius: 4px;
+    padding: 20px;
+    margin-bottom: 24px;
+  }
+
+  .chart-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+  }
+
+  .chart-card-head .list-title { margin: 0; }
+
+  .chart-card-head input[type="month"] {
+    font-size: 13px;
+    padding: 6px 8px;
+  }
+
+  .chart-body {
+    display: flex;
+    gap: 20px;
+    align-items: center;
+  }
+
+  .chart-canvas-wrap {
+    position: relative;
+    width: 140px;
+    height: 140px;
+    flex-shrink: 0;
+  }
+
+  .chart-center-total {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+  }
+
+  .chart-center-total .num {
+    font-family: 'Noto Serif JP', serif;
+    font-weight: 700;
+    font-size: 15px;
+  }
+
+  .chart-center-total .cap {
+    font-size: 10px;
+    color: var(--ink-soft);
+  }
+
+  .legend {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .legend-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+  }
+
+  .legend-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .legend-cat { flex: 1; color: var(--ink-soft); }
+  .legend-amt { font-weight: 700; }
+
+  /* ===================================================
+     ⑤ 記録一覧（帳簿の明細）
+  =================================================== */
+  .list-title {
+    font-family: 'Noto Serif JP', serif;
+    font-size: 15px;
+    margin: 0 0 8px 2px;
+    color: var(--ink-soft);
+  }
+
+  .entry {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 4px;
+    border-bottom: 1px solid var(--paper-line);
+  }
+
+  .entry .date {
+    font-size: 12px;
+    color: var(--ink-soft);
+    width: 44px;
+    flex-shrink: 0;
+  }
+
+  .entry .category {
+    font-size: 12px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--paper);
+    border: 1px solid var(--paper-line);
+    flex-shrink: 0;
+  }
+
+  .entry .memo {
+    flex: 1;
+    font-size: 13px;
+    color: var(--ink-soft);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .entry .amount {
+    font-weight: 700;
+    font-size: 14px;
+    flex-shrink: 0;
+  }
+  .entry .amount.expense { color: var(--hanko); }
+  .entry .amount.income { color: var(--bamboo); }
+
+  .entry .del {
+    background: none;
+    border: none;
+    color: var(--ink-soft);
+    cursor: pointer;
+    font-size: 16px;
+    padding: 2px 4px;
+  }
+  .entry .del:hover { color: var(--hanko); }
+
+  .empty {
+    text-align: center;
+    color: var(--ink-soft);
+    font-size: 13px;
+    padding: 40px 0;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>わたしの家計簿</h1>
+    <p>入力した記録はあなたのブラウザに自動で保存されます</p>
+  </header>
+
+  <!-- 今月の合計を表示するエリア -->
+  <div class="balance">
+    <div>
+      <div class="label">今月の収支</div>
+      <div class="amount" id="balanceAmount">¥0</div>
+    </div>
+    <div class="sub-balances">
+      <div>収入 <span id="incomeTotal" style="color:var(--bamboo)">¥0</span></div>
+      <div>支出 <span id="expenseTotal" style="color:var(--hanko)">¥0</span></div>
+    </div>
+  </div>
+
+  <!-- 入力フォーム -->
+  <form id="entryForm">
+    <div class="row">
+      <div class="field">
+        <label for="date">日付</label>
+        <input type="date" id="date" required>
+      </div>
+      <div class="field">
+        <label for="category">カテゴリ</label>
+        <select id="category">
+          <option>食費</option>
+          <option>交通費</option>
+          <option>日用品</option>
+          <option>娯楽</option>
+          <option>光熱費</option>
+          <option>給料</option>
+          <option>その他</option>
+        </select>
+      </div>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label for="amount">金額</label>
+        <input type="number" id="amount" placeholder="1000" min="0" required>
+      </div>
+      <div class="field">
+        <label>種別</label>
+        <div class="type-toggle">
+          <button type="button" data-type="expense" class="active">支出</button>
+          <button type="button" data-type="income">収入</button>
+        </div>
+      </div>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label for="memo">メモ（任意）</label>
+        <input type="text" id="memo" placeholder="例）スーパーで買い物">
+      </div>
+    </div>
+    <button type="submit" class="submit-btn">記帳する</button>
+  </form>
+
+  <!-- 月ごとの支出内訳（円グラフ） -->
+  <div class="chart-card">
+    <div class="chart-card-head">
+      <div class="list-title">月ごとの支出内訳</div>
+      <input type="month" id="monthSelect">
+    </div>
+    <div class="chart-body">
+      <div class="chart-canvas-wrap">
+        <canvas id="categoryChart"></canvas>
+        <div class="chart-center-total">
+          <div class="num" id="chartCenterAmount">¥0</div>
+          <div class="cap">支出合計</div>
+        </div>
+      </div>
+      <div class="legend" id="chartLegend"></div>
+    </div>
+  </div>
+
+  <!-- 記録一覧 -->
+  <div class="list-title">記録一覧</div>
+  <div id="entryList"></div>
+
+</div>
+
+<script>
+/* ===================================================
+   ここからJavaScript（アプリの「動き」の部分）
+   初心者向けに、まとまりごとにコメントを入れています
+=================================================== */
+
+// ---------------------------------------------------
+// 1. アプリが持っているデータ（記録の配列）
+//    entries は [{id, date, category, amount, type, memo}, ...] の形の配列
+// ---------------------------------------------------
+let entries = [];
+
+// 現在選ばれている種別（支出 or 収入）を覚えておく変数
+let currentType = 'expense';
+
+// Chart.js のグラフ本体を入れておく変数（作り直すときに古いグラフを消すために使う）
+let categoryChart = null;
+
+// カテゴリごとの色（帳簿の雰囲気に合わせた落ち着いた色味）
+const categoryColors = {
+  '食費': '#B23A2E',
+  '交通費': '#3E5C76',
+  '日用品': '#C9973C',
+  '娯楽': '#7C4B62',
+  '光熱費': '#4C6B4F',
+  'その他': '#6B6459'
+};
+function colorFor(category) {
+  return categoryColors[category] || '#9C9284';
+}
+
+// ---------------------------------------------------
+// 2. データの保存・読み込みをまとめた「窓口」
+//    Claudeのプレビュー内では window.storage を使い、
+//    それが無い環境（自分のPCやネット公開先）では
+//    ブラウザ標準の localStorage を代わりに使います
+// ---------------------------------------------------
+const store = {
+  async get(key) {
+    if (window.storage) {
+      try {
+        const result = await window.storage.get(key, false); // false = 自分だけのデータ
+        return result ? result.value : null;
+      } catch (e) {
+        return null; // まだ何も保存されていない場合
+      }
+    }
+    return localStorage.getItem(key);
+  },
+  async set(key, value) {
+    if (window.storage) {
+      await window.storage.set(key, value, false);
+    } else {
+      localStorage.setItem(key, value);
+    }
+  }
+};
+
+async function loadEntries() {
+  const saved = await store.get('kakeibo-entries');
+  entries = saved ? JSON.parse(saved) : [];
+  render();
+}
+
+async function saveEntries() {
+  try {
+    await store.set('kakeibo-entries', JSON.stringify(entries));
+  } catch (e) {
+    console.error('保存に失敗しました', e);
+  }
+}
+
+// ---------------------------------------------------
+// 4. 「支出」「収入」ボタンの切り替え
+// ---------------------------------------------------
+document.querySelectorAll('.type-toggle button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    currentType = btn.dataset.type;
+    document.querySelectorAll('.type-toggle button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  });
+});
+
+// 今日の日付を初期値として入れておく（毎回入力しなくて済むように）
+document.getElementById('date').value = new Date().toISOString().slice(0, 10);
+
+// 円グラフの「対象月」も、今月を初期値にしておく
+document.getElementById('monthSelect').value = new Date().toISOString().slice(0, 7);
+
+// 対象月が変更されたら、グラフだけ描き直す
+document.getElementById('monthSelect').addEventListener('change', () => {
+  updateChart();
+});
+
+// ---------------------------------------------------
+// 5. フォーム送信時の処理（新しい記録を追加する）
+// ---------------------------------------------------
+document.getElementById('entryForm').addEventListener('submit', async (e) => {
+  e.preventDefault(); // ページが再読み込みされるのを防ぐ
+
+  const newEntry = {
+    id: Date.now(), // 現在時刻を使ってユニークなIDを作る、簡単な方法
+    date: document.getElementById('date').value,
+    category: document.getElementById('category').value,
+    amount: Number(document.getElementById('amount').value),
+    type: currentType,
+    memo: document.getElementById('memo').value
+  };
+
+  entries.unshift(newEntry); // 配列の先頭に追加＝新しい記録が一番上に来る
+  await saveEntries();
+  render();
+
+  // 入力欄をリセット（日付と種別はそのまま残す）
+  document.getElementById('amount').value = '';
+  document.getElementById('memo').value = '';
+});
+
+// ---------------------------------------------------
+// 6. 記録を削除する
+// ---------------------------------------------------
+async function deleteEntry(id) {
+  entries = entries.filter(entry => entry.id !== id);
+  await saveEntries();
+  render();
+}
+
+// ---------------------------------------------------
+// 7. 選ばれた月の「支出」をカテゴリ別に集計して円グラフを描く
+// ---------------------------------------------------
+function updateChart() {
+  const targetMonth = document.getElementById('monthSelect').value; // 例: "2026-07"
+
+  // 対象月・支出のみに絞り込む（entry.date は "2026-07-15" のような文字列なので
+  // 先頭7文字が targetMonth と一致するかで判定できる）
+  const monthEntries = entries.filter(e => e.type === 'expense' && e.date.slice(0, 7) === targetMonth);
+
+  // カテゴリごとに合計する。reduce で { カテゴリ名: 合計金額 } のオブジェクトを作る
+  const totals = monthEntries.reduce((acc, e) => {
+    acc[e.category] = (acc[e.category] || 0) + e.amount;
+    return acc;
+  }, {});
+
+  const categories = Object.keys(totals);
+  const amounts = Object.values(totals);
+  const total = amounts.reduce((sum, n) => sum + n, 0);
+
+  document.getElementById('chartCenterAmount').textContent = `¥${total.toLocaleString()}`;
+
+  // --- 凡例（色つきリスト）を作る ---
+  const legendEl = document.getElementById('chartLegend');
+  if (categories.length === 0) {
+    legendEl.innerHTML = '<div class="legend-row" style="color:var(--ink-soft)">この月の支出はまだありません</div>';
+  } else {
+    legendEl.innerHTML = categories.map((cat, i) => `
+      <div class="legend-row">
+        <span class="legend-dot" style="background:${colorFor(cat)}"></span>
+        <span class="legend-cat">${cat}</span>
+        <span class="legend-amt">¥${amounts[i].toLocaleString()}</span>
+      </div>
+    `).join('');
+  }
+
+  // --- Chart.js で円グラフ（ドーナツ）を描く ---
+  const ctx = document.getElementById('categoryChart');
+
+  // 前回のグラフが残っていたら破棄してから作り直す（これをしないと重なって表示が崩れる）
+  if (categoryChart) {
+    categoryChart.destroy();
+  }
+
+  categoryChart = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: categories,
+      datasets: [{
+        data: categories.length ? amounts : [1], // データが無いときは灰色の円を1つ出す
+        backgroundColor: categories.length ? categories.map(colorFor) : ['#E3DBCB'],
+        borderColor: '#FFFDF8',
+        borderWidth: 2
+      }]
+    },
+    options: {
+      cutout: '68%',
+      plugins: {
+        legend: { display: false },      // 凡例は自前のHTMLで表示するのでオフ
+        tooltip: { enabled: categories.length > 0 }
+      }
+    }
+  });
+}
+
+// ---------------------------------------------------
+// 8. 画面を最新の状態に描き直す関数
+//    データが変わったら必ずこれを呼ぶ、というルールにしています
+// ---------------------------------------------------
+function render() {
+  // --- 合計金額の計算 ---
+  const income = entries.filter(e => e.type === 'income').reduce((sum, e) => sum + e.amount, 0);
+  const expense = entries.filter(e => e.type === 'expense').reduce((sum, e) => sum + e.amount, 0);
+  const balance = income - expense;
+
+  document.getElementById('incomeTotal').textContent = `¥${income.toLocaleString()}`;
+  document.getElementById('expenseTotal').textContent = `¥${expense.toLocaleString()}`;
+
+  const balanceEl = document.getElementById('balanceAmount');
+  balanceEl.textContent = `¥${balance.toLocaleString()}`;
+  balanceEl.className = 'amount ' + (balance < 0 ? 'minus' : 'plus');
+
+  // --- 円グラフの更新 ---
+  updateChart();
+
+  // --- 一覧の描画 ---
+  const listEl = document.getElementById('entryList');
+
+  if (entries.length === 0) {
+    listEl.innerHTML = '<div class="empty">まだ記録がありません。上のフォームから入力してみましょう。</div>';
+    return;
+  }
+
+  listEl.innerHTML = entries.map(entry => `
+    <div class="entry">
+      <div class="date">${entry.date.slice(5).replace('-', '/')}</div>
+      <div class="category">${entry.category}</div>
+      <div class="memo">${entry.memo || ''}</div>
+      <div class="amount ${entry.type}">${entry.type === 'expense' ? '-' : '+'}¥${entry.amount.toLocaleString()}</div>
+      <button class="del" onclick="deleteEntry(${entry.id})" aria-label="削除">✕</button>
+    </div>
+  `).join('');
+}
+
+// ---------------------------------------------------
+// 9. アプリ起動
+// ---------------------------------------------------
+loadEntries();
+</script>
+</body>
+</html>
